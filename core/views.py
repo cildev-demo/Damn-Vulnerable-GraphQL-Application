@@ -1,6 +1,12 @@
+import ipaddress
+import socket
+import subprocess
+
 import graphene
 
 from graphql import GraphQLError
+
+import requests
 
 from core import (
   security,
@@ -43,6 +49,23 @@ from app import app, db
 from version import VERSION
 from config import WEB_HOST, WEB_PORT
 
+def _resolves_to_public_address(host):
+  try:
+    addresses = socket.getaddrinfo(host, None)
+  except Exception:
+    return False
+  if not addresses:
+    return False
+  for address in addresses:
+    try:
+      ip = ipaddress.ip_address(address[4][0])
+    except ValueError:
+      return False
+    if (ip.is_private or ip.is_loopback or ip.is_link_local or
+        ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+      return False
+  return True
+
 # SQLAlchemy Types
 class UserObject(SQLAlchemyObjectType):
   class Meta:
@@ -59,10 +82,7 @@ class UserObject(SQLAlchemyObjectType):
 
   @staticmethod
   def resolve_password(self, info, **kwargs):
-    if info.context.json.get('identity') == 'admin':
-      return self.password
-    else:
-      return '******'
+    return '******'
 
 class PasteObject(SQLAlchemyObjectType):
   class Meta:
@@ -160,7 +180,6 @@ class DeletePaste(graphene.Mutation):
   class Arguments:
     id = graphene.Int()
 
-
   def mutate(self, info, id):
     result = False
 
@@ -207,8 +226,23 @@ class ImportPaste(graphene.Mutation):
     scheme = graphene.String(required=True)
 
   def mutate(self, info, host='pastebin.com', port=443, path='/', scheme="http"):
-    url = security.strip_dangerous_characters(f"{scheme}://{host}:{port}{path}")
-    cmd = helpers.run_cmd(f'curl --insecure {url}')
+    if scheme not in ('http', 'https'):
+      return ImportPaste(result='error')
+    if port is None:
+      port = 443
+    if not security.is_port(port):
+      return ImportPaste(result='error')
+    host = (host or '').strip()
+    if not host or not _resolves_to_public_address(host):
+      return ImportPaste(result='error')
+    if not path or not path.startswith('/'):
+      path = '/' + (path or '')
+    url = f"{scheme}://{host}:{port}{path}"
+    try:
+      response = requests.get(url, timeout=5, verify=True, allow_redirects=False)
+      cmd = response.text
+    except Exception:
+      cmd = 'error'
 
     owner = Owner.query.filter_by(name='DVGAUser').first()
     Paste.create_paste(
@@ -317,7 +351,7 @@ class Query(graphene.ObjectType):
     result = query.filter_by(public=public, burn=False)
 
     if filter:
-      result = result.filter(text("title = '%s' or content = '%s'" % (filter, filter)))
+      result = result.filter(text("title = :f or content = :f").bindparams(f=filter))
 
     return result.order_by(Paste.id.desc()).limit(limit)
 
@@ -348,10 +382,47 @@ class Query(graphene.ObjectType):
 
   def resolve_system_debug(self, info, arg=None):
     Audit.create_audit_entry(info)
-    if arg:
-      output = helpers.run_cmd('ps {}'.format(arg))
+    if arg == 'aux':
+      ps_args = ['ps', 'aux']
+    elif arg == '-ef':
+      ps_args = ['ps', '-ef']
+    elif arg == '-e':
+      ps_args = ['ps', '-e']
+    elif arg == '-f':
+      ps_args = ['ps', '-f']
+    elif arg == '-l':
+      ps_args = ['ps', '-l']
+    elif arg == '-u':
+      ps_args = ['ps', '-u']
+    elif arg == '-a':
+      ps_args = ['ps', '-a']
+    elif arg == '-A':
+      ps_args = ['ps', '-A']
+    elif arg == '-x':
+      ps_args = ['ps', '-x']
+    elif arg == '-j':
+      ps_args = ['ps', '-j']
+    elif arg == 'f':
+      ps_args = ['ps', 'f']
+    elif arg == 'u':
+      ps_args = ['ps', 'u']
+    elif arg == 'x':
+      ps_args = ['ps', 'x']
+    elif arg == 'a':
+      ps_args = ['ps', 'a']
+    elif arg == 'e':
+      ps_args = ['ps', 'e']
+    elif arg == 'j':
+      ps_args = ['ps', 'j']
     else:
-      output = helpers.run_cmd('ps')
+      ps_args = ['ps']
+    try:
+      completed = subprocess.run(
+        ps_args, shell=False, capture_output=True, text=True, timeout=10
+      )
+      output = completed.stdout
+    except Exception:
+      output = ''
     return output
 
   def resolve_read_and_burn(self, info, id):
@@ -521,5 +592,3 @@ app.add_url_rule('/graphiql', view_func=OverriddenView.as_view(
   middleware = igql_middlew,
   format_error=format_custom_error
 ))
-
-
