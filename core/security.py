@@ -2,6 +2,7 @@ import config
 import random
 import ipaddress
 import time
+import shlex
 
 from core import helpers
 
@@ -31,19 +32,11 @@ def is_port(port):
   return False
 
 def allowed_cmds(cmd):
-  if helpers.is_level_easy():
-    return True
-  elif helpers.is_level_hard():
-    if cmd.startswith(('echo', 'ps' 'whoami', 'tail')):
-      return True
-  return False
+  allowed = ('echo', 'ps', 'whoami', 'tail')
+  return cmd in allowed
 
 def strip_dangerous_characters(cmd):
-  if helpers.is_level_easy():
-    return cmd
-  elif helpers.is_level_hard():
-    return cmd.replace(';','').replace('&', '')
-  return cmd
+  return shlex.quote(cmd)
 
 def check_creds(username, password, real_password):
   if username != 'admin':
