@@ -41,6 +41,31 @@
       COMPLETE: 'complete'
     }
 
+    function build_paste_card(title, content, owner, ipAddr, userAgent) {
+      var header = $("<div>").addClass("card-header");
+      header.append($("<i>").addClass("fa fa-paste"));
+      header.append(document.createTextNode(" \u00a0 "));
+      header.append(document.createTextNode(title));
+
+      var details = $("<small>");
+      details.append($("<b>").text(owner));
+      details.append($("<br>"));
+      details.append(document.createTextNode("- " + ipAddr));
+      details.append($("<br>"));
+      details.append(document.createTextNode("- (" + userAgent + ")"));
+
+      var body = $("<div>").addClass("card-body");
+      var paragraph = $("<p>").addClass("card-text");
+      paragraph.append($("<pre>").text(content));
+      paragraph.append($("<br>"));
+      paragraph.append($("<hr>"));
+      paragraph.append($("<i>").addClass("fa fa-user"));
+      paragraph.append($("<i>").append(details));
+      body.append(paragraph);
+
+      return $([header[0], body[0]]);
+    }
+
     function subscribeToPastes() {
 
         var exampleSocket = new WebSocket("ws://{{host}}:{{port}}/subscriptions");
@@ -61,22 +86,12 @@
           data = JSON.parse(event.data)
           paste = data.payload.data.paste
 
-
-          var pasteHTML = `<div class="card-header">
-              <i class="fa fa-paste"></i> &nbsp; ${paste.title}
-            </div>
-            <div class="card-body">
-              <p class="card-text">
-              <pre>${paste.content}</pre>
-              <br><hr />
-              <i class="fa fa-user"></i>
-              <i><small><b>${paste.owner.name}</b><br>- ${paste.ipAddr}<br>- (${paste.userAgent})</small></i></p>
-            </div>`
+          var pasteCard = build_paste_card(paste.title, paste.content, paste.owner.name, paste.ipAddr, paste.userAgent)
 
           if(paste.public){
-            $(pasteHTML).hide().prependTo("#public_gallery").fadeIn(1000);
+            pasteCard.hide().prependTo("#public_gallery").fadeIn(1000);
           } else {
-            $(pasteHTML).hide().prependTo("#private_gallery").fadeIn(1000);
+            pasteCard.hide().prependTo("#private_gallery").fadeIn(1000);
           }
           
 
@@ -130,29 +145,11 @@
             var uas = obj.userAgent
             if(page_public){
               $("#public_gallery").append(
-                `<div class="card-header">
-                  <i class="fa fa-paste"></i> &nbsp; ${title}
-                </div>
-                <div class="card-body">
-                  <p class="card-text">
-                  <pre>${content}</pre>
-                  <br><hr />
-                  <i class="fa fa-user"></i>
-                  <i><small><b>${owner}</b><br>- ${ip_addr}<br>- (${uas})</small></i></p>
-                </div>`
+                build_paste_card(title, content, owner, ip_addr, uas)
               )
             } else {
               $("#private_gallery").append(
-                `<div class="card-header">
-                  <i class="fa fa-paste"></i> &nbsp; ${title}
-                </div>
-                <div class="card-body">
-                  <p class="card-text">
-                  <pre>${content}</pre>
-                  <br><hr />
-                  <i class="fa fa-user"></i>
-                  <i><small><b>${owner}</b><br>- ${ip_addr}<br>- (${uas})</small></i></p>
-                </div>`
+                build_paste_card(title, content, owner, ip_addr, uas)
               )
             }
             
