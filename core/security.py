@@ -1,5 +1,6 @@
 import config
 import random
+import hmac
 import ipaddress
 import time
 import shlex
@@ -39,13 +40,14 @@ def strip_dangerous_characters(cmd):
   return shlex.quote(cmd)
 
 def check_creds(username, password, real_password):
-  if username != 'admin':
-    return (False, 'Username is invalid')
-
-  if password == real_password:
+  if not isinstance(password, str):
+    password = ''
+  if not isinstance(real_password, str):
+    real_password = ''
+  password_matches = hmac.compare_digest(password.encode('utf-8'), real_password.encode('utf-8'))
+  if username == 'admin' and password_matches:
     return (True, 'Password Accepted.')
-
-  return (False, 'Password Incorrect')
+  return (False, 'Invalid username or password')
 
 def on_denylist(query):
   normalized_query = ''.join(query.split())

@@ -1,3 +1,4 @@
+import os
 import werkzeug
 
 from flask import request
@@ -119,8 +120,7 @@ class IGQLProtectionMiddleware(object):
     if helpers.is_level_hard():
       raise werkzeug.exceptions.SecurityError('GraphiQL is disabled')
 
-    cookie = request.cookies.get('env')
-    if cookie and cookie == 'graphiql:enable':
+    if os.environ.get('GRAPHIQL_ENABLED', 'false').lower() == 'true':
       return next(root, info, **kwargs)
 
     raise werkzeug.exceptions.SecurityError('GraphiQL Access Rejected')
